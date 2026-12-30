@@ -1,0 +1,48 @@
+name: chem-learning
+
+services:
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - api
+
+  api:
+    build: ./api
+    environment:
+      ConnectionStrings__Default: "Host=db;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Timeout=5"
+      Chem__BaseUrl: "http://chem:8000"
+      Seed__Path: "/seed"
+    volumes:
+      - ./data/seed:/seed:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      chem:
+        condition: service_healthy
+
+  chem:
+    build: ./chem
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Липсва в .env}
+      POSTGRES_USER: ${POSTGRES_USER:?Липсва в .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Липсва в .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:
